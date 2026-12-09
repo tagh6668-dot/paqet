@@ -42,12 +42,14 @@ func NewRecvHandle(cfg *conf.Network) (*RecvHandle, error) {
 	// SetDirection is not fully supported on Windows Npcap, so skip it
 	if runtime.GOOS != "windows" {
 		if err := handle.SetDirection(pcap.DirectionIn); err != nil {
+			handle.Close()
 			return nil, fmt.Errorf("failed to set pcap direction in: %v", err)
 		}
 	}
 
 	filter := fmt.Sprintf("tcp and dst port %d", cfg.Port)
 	if err := handle.SetBPFFilter(filter); err != nil {
+		handle.Close()
 		return nil, fmt.Errorf("failed to set BPF filter: %w", err)
 	}
 

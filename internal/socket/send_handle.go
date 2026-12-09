@@ -56,7 +56,6 @@ type SendHandle struct {
 	// AF_PACKET / raw socket for cooked interfaces (ccmni/rmnet, LinkType SLL/SLL2)
 	rawFd4 int
 	rawFd6 int
-	ifName string
 }
 
 func NewSendHandle(cfg *conf.Network) (*SendHandle, error) {
@@ -68,24 +67,25 @@ func NewSendHandle(cfg *conf.Network) (*SendHandle, error) {
 	// SetDirection is not fully supported on Windows Npcap, so skip it
 	if runtime.GOOS != "windows" {
 		if err := handle.SetDirection(pcap.DirectionOut); err != nil {
+			handle.Close()
 			return nil, fmt.Errorf("failed to set pcap direction out: %v", err)
 		}
 	}
 
 	if err := handle.SetBPFFilter("less 0"); err != nil {
+		handle.Close()
 		return nil, fmt.Errorf("failed to set BPF filter: %w", err)
 	}
 
 	sh := &SendHandle{
-		handle:  handle,
-		srcPort: uint16(cfg.Port),
-		rawIP:   cfg.RawIP,
+		handle:   handle,
+		srcPort:  uint16(cfg.Port),
+		rawIP:    cfg.RawIP,
 		isCooked: cfg.IsCooked,
-		rawFd4:  -1,
-		rawFd6:  -1,
-		ifName:  cfg.Interface.Name,
-		tcpF:    tcpF{tcpF: iterator.Iterator[conf.TCPF]{Items: cfg.TCP.LF}, clientTCPF: make(map[uint64]*iterator.Iterator[conf.TCPF])},
-		time:    uint32(time.Now().UnixNano() / int64(time.Millisecond)),
+		rawFd4:   -1,
+		rawFd6:   -1,
+		tcpF:     tcpF{tcpF: iterator.Iterator[conf.TCPF]{Items: cfg.TCP.LF}, clientTCPF: make(map[uint64]*iterator.Iterator[conf.TCPF])},
+		time:     uint32(time.Now().UnixNano() / int64(time.Millisecond)),
 		ePool: sync.Pool{
 			New: func() any {
 				return &encoder{
@@ -104,6 +104,16 @@ func NewSendHandle(cfg *conf.Network) (*SendHandle, error) {
 	if cfg.IPv6.Addr != nil {
 		sh.srcIPv6 = cfg.IPv6.Addr.IP
 		sh.srcIPv6RHWA = cfg.IPv6.Router
+	}
+	if !cfg.RawIP {
+		if sh.srcIPv4 != nil && len(sh.srcIPv4RHWA) == 0 {
+			handle.Close()
+			return nil, fmt.Errorf("ethernet interface %s requires ipv4.router_mac", cfg.Interface.Name)
+		}
+		if sh.srcIPv6 != nil && len(sh.srcIPv6RHWA) == 0 {
+			handle.Close()
+			return nil, fmt.Errorf("ethernet interface %s requires ipv6.router_mac", cfg.Interface.Name)
+		}
 	}
 	// For cooked interfaces (Linux SLL/SLL2 on ccmni/rmnet), pcap cannot send
 	// (pcap_sendpacket fails with "Sending packets isn't supported in cooked mode").

@@ -65,7 +65,7 @@ func newHandle(cfg *conf.Network, sockbuf int, snapLen int, timeout time.Duratio
 	// - Linux SLL (113) / SLL2 (276): cooked mode — pcap can capture but cannot send via WritePacketData
 	// - MTK ccmni ARPHRD 519 falls back to cooked socket (SLL) — treat same as cooked
 	switch lt {
-	case 12, layers.LinkTypeRaw, layers.LinkTypeIPv4, layers.LinkTypeIPv6:
+	case 12, 14, layers.LinkTypeRaw, layers.LinkTypeIPv4, layers.LinkTypeIPv6:
 		cfg.RawIP = true
 		cfg.IsCooked = false
 	case layers.LinkTypeLinuxSLL, layers.LinkTypeLinuxSLL2:
